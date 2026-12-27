@@ -1,0 +1,366 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spotafie</title>
+
+<style>
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  background:#080808;
+  color:white;
+  font-family:Arial,sans-serif;
+  padding-bottom:130px;
+}
+
+header {
+  padding:25px;
+  background:#111;
+}
+
+.logo {
+  color:#1ed760;
+  font-size:28px;
+  font-weight:900;
+}
+
+main {
+  max-width:950px;
+  margin:35px auto;
+  padding:0 20px;
+}
+
+h1 { font-size:34px; }
+
+.subtitle { color:#999; }
+
+.song {
+  display:flex;
+  align-items:center;
+  gap:17px;
+  padding:13px;
+  border-radius:8px;
+  cursor:pointer;
+}
+
+.song:hover,.song.active {
+  background:#242424;
+}
+
+.cover {
+  width:50px;
+  height:50px;
+  border-radius:7px;
+  background:linear-gradient(135deg,#1ed760,#075529);
+  display:grid;
+  place-items:center;
+  font-size:26px;
+}
+
+.song.active .name { color:#1ed760; }
+
+.player {
+  position:fixed;
+  bottom:0;
+  left:0;
+  right:0;
+  background:#181818;
+  border-top:1px solid #333;
+  padding:15px;
+  display:flex;
+  align-items:center;
+  gap:20px;
+}
+
+.now {
+  width:23%;
+  overflow:hidden;
+}
+
+.now strong {
+  display:block;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+
+.now small { color:#999; }
+
+.controls {
+  display:flex;
+  align-items:center;
+  gap:15px;
+}
+
+button {
+  background:none;
+  border:0;
+  color:white;
+  font-size:23px;
+  cursor:pointer;
+}
+
+button:hover { color:#1ed760; }
+
+.play {
+  background:#1ed760;
+  color:black;
+  width:43px;
+  height:43px;
+  border-radius:50%;
+}
+
+.play:hover { color:black; }
+
+.progress {
+  flex:1;
+  min-width:50px;
+}
+
+input[type=range] {
+  accent-color:#1ed760;
+  width:100%;
+  cursor:pointer;
+}
+
+.times {
+  display:flex;
+  justify-content:space-between;
+  color:#aaa;
+  font-size:11px;
+}
+
+#status {
+  color:#999;
+  margin-top:20px;
+}
+
+@media(max-width:600px) {
+  .player { gap:8px; padding:10px; }
+  .now { width:25%; }
+  .controls { gap:5px; }
+  .volume { display:none; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">● SPOTAFIE</div>
+</header>
+
+<main>
+  <h1>Your Library 🎵</h1>
+  <p class="subtitle">All your music, automatically loaded.</p>
+
+  <div id="status">Scanning music folder...</div>
+  <div id="playlist"></div>
+</main>
+
+<div class="player">
+
+  <div class="now">
+    <strong id="currentName">Nothing playing</strong>
+    <small>Spotafie</small>
+  </div>
+
+  <div class="controls">
+    <button onclick="previous()">⏮</button>
+    <button class="play" id="playBtn" onclick="togglePlay()">▶</button>
+    <button onclick="next()">⏭</button>
+  </div>
+
+  <div class="progress">
+    <div class="times">
+      <span id="currentTime">0:00</span>
+      <span id="duration">0:00</span>
+    </div>
+    <input type="range" id="seek"
+      min="0" max="100" value="0">
+  </div>
+
+  <input class="volume" id="volume"
+    type="range" min="0" max="1"
+    step="0.01" value="0.8">
+
+</div>
+
+<audio id="audio"></audio>
+
+<script>
+
+// CHANGE THESE TWO VALUES:
+const USERNAME = "YOUR-GITHUB-USERNAME";
+const REPOSITORY = "spotafie";
+const BRANCH = "main";
+
+const audio = document.getElementById("audio");
+const playlist = document.getElementById("playlist");
+
+let songs = [];
+let current = 0;
+
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds)) return "0:00";
+  return Math.floor(seconds / 60) + ":" +
+    String(Math.floor(seconds % 60)).padStart(2,"0");
+}
+
+// AUTOMATICALLY SCAN MUSIC FOLDER
+async function scanMusic() {
+  const api =
+    `https://api.github.com/repos/${USERNAME}/${REPOSITORY}/contents/music?ref=${BRANCH}`;
+
+  try {
+    const response = await fetch(api);
+
+    if (!response.ok) {
+      throw new Error("Could not access music folder");
+    }
+
+    const files = await response.json();
+
+    songs = files
+      .filter(file =>
+        file.type === "file" &&
+        /\.(mp3|wav)$/i.test(file.name)
+      )
+      .map(file => ({
+        name: file.name.replace(/\.[^/.]+$/, ""),
+        url: file.download_url
+      }));
+
+    renderPlaylist();
+
+    document.getElementById("status").textContent =
+      songs.length + " tracks found 🎵";
+
+  } catch(error) {
+    document.getElementById("status").textContent =
+      "Couldn't scan music folder. Check your GitHub settings.";
+  }
+}
+
+// DISPLAY SONGS
+function renderPlaylist() {
+  playlist.innerHTML = "";
+
+  songs.forEach((song,index) => {
+    const item = document.createElement("div");
+    item.className = "song";
+    item.id = "song-" + index;
+
+    const cover = document.createElement("div");
+    cover.className = "cover";
+    cover.textContent = "♪";
+
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = song.name;
+
+    item.innerHTML = `<span>${index + 1}</span>`;
+    item.append(cover,name);
+
+    item.onclick = () => playSong(index);
+
+    playlist.appendChild(item);
+  });
+}
+
+// PLAY TRACK
+function playSong(index) {
+  if (!songs.length) return;
+
+  current = (index + songs.length) % songs.length;
+
+  audio.src = songs[current].url;
+
+  audio.play().catch(() => {
+    alert("Couldn't play this track!");
+  });
+
+  document.getElementById("currentName").textContent =
+    songs[current].name;
+
+  document.querySelectorAll(".song").forEach(el =>
+    el.classList.remove("active")
+  );
+
+  document.getElementById("song-" + current)
+    ?.classList.add("active");
+}
+
+// PLAY / PAUSE
+function togglePlay() {
+  if (!songs.length) return;
+
+  if (!audio.src) {
+    playSong(current);
+  } else if (audio.paused) {
+    audio.play();
+  } else {
+    audio.pause();
+  }
+}
+
+function next() {
+  if (songs.length) playSong(current + 1);
+}
+
+function previous() {
+  if (!songs.length) return;
+
+  if (audio.currentTime > 3) {
+    audio.currentTime = 0;
+  } else {
+    playSong(current - 1);
+  }
+}
+
+// PLAYER CONTROLS
+audio.addEventListener("play", () => {
+  document.getElementById("playBtn").textContent = "Ⅱ";
+});
+
+audio.addEventListener("pause", () => {
+  document.getElementById("playBtn").textContent = "▶";
+});
+
+audio.addEventListener("ended", next);
+
+audio.addEventListener("timeupdate", () => {
+  document.getElementById("currentTime").textContent =
+    formatTime(audio.currentTime);
+
+  document.getElementById("duration").textContent =
+    formatTime(audio.duration);
+
+  if (audio.duration) {
+    document.getElementById("seek").value =
+      audio.currentTime / audio.duration * 100;
+  }
+});
+
+document.getElementById("seek").addEventListener("input", e => {
+  if (audio.duration) {
+    audio.currentTime = e.target.value / 100 * audio.duration;
+  }
+});
+
+document.getElementById("volume").addEventListener("input", e => {
+  audio.volume = Number(e.target.value);
+});
+
+audio.volume = 0.8;
+
+// START
+scanMusic();
+
+</script>
+</body>
+</html>
